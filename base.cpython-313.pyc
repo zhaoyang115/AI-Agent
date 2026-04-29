@@ -1,0 +1,23 @@
+from app.agents.base import AgentState
+from app.agents.router_agent import RouterAgent
+from app.agents.retrieval_agent import RetrievalAgent
+from app.agents.answer_agent import AnswerAgent
+from app.agents.execution_agent import ExecutionAgent
+from app.services.audit_service import AuditService
+
+
+class MultiAgentOrchestrator:
+    def __init__(self) -> None:
+        self.router = RouterAgent()
+        self.retriever = RetrievalAgent()
+        self.answerer = AnswerAgent()
+        self.executor = ExecutionAgent()
+        self.audit = AuditService()
+
+    def run(self, question: str, user: dict) -> AgentState:
+        state = AgentState(question=question, user=user)
+        for agent in [self.router, self.retriever, self.answerer, self.executor]:
+            state = agent.run(state)
+        self.audit.record(user["id"], question, state.intent, state.answer)
+        state.trace.append("AuditService: recorded")
+        return state

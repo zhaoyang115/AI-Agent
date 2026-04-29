@@ -1,0 +1,29 @@
+from app.db.database import get_conn
+
+
+class AuditService:
+    def record(self, user_id: int, question: str, intent: str, answer: str) -> None:
+        conn = get_conn()
+        try:
+            conn.execute(
+                "INSERT INTO audit_logs(user_id, question, intent, answer) VALUES (?, ?, ?, ?)",
+                (user_id, question, intent, answer),
+            )
+            conn.commit()
+        finally:
+            conn.close()
+
+    def list_recent(self, limit: int = 50) -> list[dict]:
+        conn = get_conn()
+        try:
+            rows = conn.execute(
+                """
+                SELECT a.id, u.name AS user_name, a.question, a.intent, a.answer, a.created_at
+                FROM audit_logs a JOIN users u ON a.user_id = u.id
+                ORDER BY a.id DESC LIMIT ?
+                """,
+                (limit,),
+            ).fetchall()
+            return [dict(r) for r in rows]
+        finally:
+            conn.close()

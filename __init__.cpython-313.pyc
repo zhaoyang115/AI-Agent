@@ -1,0 +1,44 @@
+from app.agents.base import AgentState
+
+
+class AnswerAgent:
+    def run(self, state: AgentState) -> AgentState:
+        if not state.retrieved:
+            state.answer = (
+                "我没有在你当前权限可访问的知识库中找到可靠依据。"
+                "你可以换一种问法，或联系文档管理员确认是否有相关制度 / SOP / 项目文档。"
+            )
+            state.trace.append("AnswerAgent: no evidence")
+            return state
+
+        evidence = []
+        for i, item in enumerate(state.retrieved, 1):
+            text = item["content"].replace("\n", " ").strip()
+            evidence.append(f"{i}. 来源《{item['title']}》：{text[:420]}")
+
+        state.answer = self._compose_answer(state.question, evidence)
+        state.trace.append("AnswerAgent: answer composed from citations")
+        return state
+
+    def _compose_answer(self, question: str, evidence: list[str]) -> str:
+        joined = "\n".join(evidence)
+        return (
+            f"根据你可访问的内部知识库，我对“{question}”的回答如下：\n\n"
+            f"{self._rule_based_summary(question, joined)}\n\n"
+            "参考依据：\n"
+            f"{joined}\n\n"
+            "注意：以上回答仅基于当前知识库和你的访问权限生成；涉及审批、合同、财务、法务等事项时，请以正式系统记录和负责人确认为准。"
+        )
+
+    def _rule_based_summary(self, question: str, evidence: str) -> str:
+        if any(k in question for k in ["怎么", "如何", "流程", "申请"]):
+            return (
+                "建议按文档中的流程依次操作：先确认适用条件，再准备必要信息，随后在对应系统或渠道提交申请，"
+                "最后关注审批或处理反馈。关键要求和例外情况请查看下方引用片段。"
+            )
+        if any(k in question for k in ["风险", "问题", "注意"]):
+            return (
+                "主要风险点包括流程遗漏、权限或审批不完整、信息填写不准确以及跨部门协作延迟。"
+                "下方引用片段列出了与问题最相关的依据。"
+            )
+        return "我找到了以下最相关的内部资料片段，可作为回答依据。"

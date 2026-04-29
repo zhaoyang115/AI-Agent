@@ -1,0 +1,22 @@
+from app.agents.base import AgentState
+from app.services.execution_service import ExecutionService
+
+
+class ExecutionAgent:
+    def __init__(self) -> None:
+        self.executor = ExecutionService()
+
+    def run(self, state: AgentState) -> AgentState:
+        if state.intent != "qa_plus_action":
+            state.trace.append("ExecutionAgent: skipped")
+            return state
+        state.execution = self.executor.execute(state.user, state.question)
+        if state.execution:
+            state.answer += (
+                "\n\n已根据你的请求执行企业动作。"
+                f"动作类型：{state.execution['action_type']}，状态：{state.execution['status']}。"
+            )
+            state.trace.append(f"ExecutionAgent: executed={state.execution['action_type']}")
+        else:
+            state.trace.append("ExecutionAgent: no executable action detected")
+        return state

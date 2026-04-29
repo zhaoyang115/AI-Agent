@@ -1,0 +1,54 @@
+import json
+from sklearn.feature_extraction.text import TfidfVectorizer
+from sklearn.metrics.pairwise import cosine_similarity
+from app.core.config import settings
+from app.db.database import get_conn
+
+
+class RetrievalService:
+    def _load_accessible_chunks(self, user: dict) -> list[dict]:
+        conn = get_conn()
+        try:
+            rows = conn.execute(
+                """
+                SELECT c.id AS chunk_id, c.content, c.chunk_index,
+                       d.id AS document_id, d.title, d.department, d.allowed_roles, d.clearance
+                FROM chunks c
+                JOIN documents d ON c.document_id = d.id
+                ORDER BY d.id, c.chunk_index
+                """
+            ).fetchall()
+        finally:
+            conn.close()
+
+        accessible = []
+        for r in rows:
+            item = dict(r)
+            roles = json.loads(item["allowed_roles"])
+            department_ok = item["department"] in {"ALL", user["department"]}
+            role_ok = user["role"] in roles or "*" in roles
+            clearance_ok = int(user["clearance"]) >= int(item["clearance"])
+            if department_ok and role_ok and clearance_ok:
+                accessible.append(item)
+        return accessible
+
+    def search(self, query: str, user: dict, top_k: int | None = None) -> list[dict]:
+        chunks = self._load_accessible_chunks(user)
+        if not chunks:
+            return []
+
+        corpus = [c["content"] for c in chunks]
+        vectorizer = TfidfVectorizer(analyzer="char_wb", ngram_range=(2, 4), max_features=20000)
+        matrix = vectorizer.fit_transform(corpus)
+        qv = vectorizer.transform([query])
+        scores = cosine_similarity(qv, matrix).flatten()
+        ranked = sorted(enumerate(scores), key=lambda x: x[1], reverse=True)
+
+        results = []
+        for idx, score in ranked[: top_k or settings.top_k]:
+            if score <= 0:
+                continue
+            item = chunks[idx]
+            item["score"] = float(score)
+            results.append(item)
+        return results

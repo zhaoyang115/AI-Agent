@@ -1,0 +1,41 @@
+from pydantic import BaseModel, Field
+from typing import Any
+
+
+class AskRequest(BaseModel):
+    question: str = Field(..., min_length=1)
+
+
+class Citation(BaseModel):
+    document_id: int
+    title: str
+    chunk_id: int
+    score: float
+    text: str
+
+
+class ExecutionResult(BaseModel):
+    action_type: str
+    status: str
+    result: dict[str, Any]
+
+
+class AskResponse(BaseModel):
+    intent: str
+    answer: str
+    citations: list[Citation]
+    execution: ExecutionResult | None = None
+    trace: list[str]
+
+
+class UploadResponse(BaseModel):
+    document_id: int
+    chunks: int
+    message: str
+
+
+class DocumentMeta(BaseModel):
+    title: str
+    department: str = "ALL"
+    allowed_roles: list[str] = ["employee", "manager", "admin"]
+    clearance: int = 1
